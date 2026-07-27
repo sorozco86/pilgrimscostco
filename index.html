@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Dashboard interactivo de aceptación de tonalidades del pollo fresco para Pilgrim's.">
+  <title>Pilgrim’s | Consumer Insights</title>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero__inner">
+      <div class="brand">
+        <div class="brand__mark" aria-hidden="true">P</div>
+        <div>
+          <p class="eyebrow">PILGRIM’S · CONSUMER INSIGHTS</p>
+          <h1>Aceptación de tonalidades del pollo fresco</h1>
+          <p class="hero__subtitle">Estudio en tiendas Costco · Perfil, elección, percepción y apertura al cambio de color</p>
+        </div>
+      </div>
+      <div class="hero__meta" id="heroMeta"></div>
+    </div>
+  </header>
+
+  <nav class="section-nav" aria-label="Secciones del dashboard">
+    <div class="section-nav__inner">
+      <a href="#resumen">Resumen</a>
+      <a href="#perfil">Perfil</a>
+      <a href="#color">Comportamiento</a>
+      <a href="#percepciones">Percepciones</a>
+      <a href="#tiendas">Estados y tiendas</a>
+      <a href="#metodologia">Metodología</a>
+    </div>
+  </nav>
+
+  <main class="page">
+    <section class="filters card" aria-labelledby="filterTitle">
+      <div class="filters__header">
+        <div>
+          <p class="eyebrow eyebrow--dark">FILTROS INTERACTIVOS</p>
+          <h2 id="filterTitle">Explorar la muestra</h2>
+        </div>
+        <div class="sample-pill" id="sampleStatus" aria-live="polite"></div>
+      </div>
+      <div class="filters__grid">
+        <label>
+          <span>Estado</span>
+          <select id="stateFilter">
+            <option value="">Todos los estados</option>
+          </select>
+        </label>
+        <label>
+          <span>Tienda</span>
+          <select id="storeFilter">
+            <option value="">Todas las tiendas</option>
+          </select>
+        </label>
+        <label>
+          <span>Decisión de compra</span>
+          <select id="decisionFilter">
+            <option value="">Todas</option>
+            <option value="Sí">Sí se llevaría otro color</option>
+            <option value="No">No se llevaría otro color</option>
+          </select>
+        </label>
+        <label>
+          <span>Sexo</span>
+          <select id="genderFilter">
+            <option value="">Todos</option>
+            <option value="Mujer">Mujer</option>
+            <option value="Hombre">Hombre</option>
+          </select>
+        </label>
+        <label>
+          <span>Edad mínima</span>
+          <input id="ageMin" type="number" min="18" max="90" step="1" inputmode="numeric">
+        </label>
+        <label>
+          <span>Edad máxima</span>
+          <input id="ageMax" type="number" min="18" max="90" step="1" inputmode="numeric">
+        </label>
+        <div class="filters__actions">
+          <button id="resetFilters" class="button button--secondary" type="button">Restablecer</button>
+          <button id="exportCsv" class="button button--primary" type="button">Descargar CSV filtrado</button>
+        </div>
+      </div>
+      <div class="active-filters" id="activeFilters"></div>
+    </section>
+
+    <section id="resumen" class="section">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow eyebrow--dark">LECTURA EJECUTIVA</p>
+          <h2>Resumen de resultados</h2>
+        </div>
+        <p>Los indicadores y conclusiones se recalculan automáticamente con cada filtro.</p>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid">
+        <article class="metric-card"><span>Encuestas analizadas</span><strong id="kpiSample">—</strong><small id="kpiSampleDetail">—</small></article>
+        <article class="metric-card"><span>Conoce la variedad de tonos</span><strong id="kpiAwareness">—</strong><small id="kpiAwarenessDetail">—</small></article>
+        <article class="metric-card"><span>Muy influido por el color</span><strong id="kpiInfluence">—</strong><small id="kpiInfluenceDetail">—</small></article>
+        <article class="metric-card"><span>Aceptaría otro color</span><strong id="kpiSwitch">—</strong><small id="kpiSwitchDetail">—</small></article>
+        <article class="metric-card"><span>Color más elegido</span><strong id="kpiColor">—</strong><small id="kpiColorDetail">—</small></article>
+        <article class="metric-card"><span>Atributo principal</span><strong id="kpiAttribute">—</strong><small id="kpiAttributeDetail">—</small></article>
+      </div>
+
+      <div class="insight-layout">
+        <article class="card insight-card">
+          <div class="card__header">
+            <div>
+              <p class="eyebrow eyebrow--dark">INSIGHTS DINÁMICOS</p>
+              <h3>Qué significa la información</h3>
+            </div>
+            <span class="method-badge">Lectura descriptiva</span>
+          </div>
+          <ol class="insight-list" id="insightsList"></ol>
+        </article>
+        <article class="card">
+          <div class="card__header">
+            <div>
+              <p class="eyebrow eyebrow--dark">FUNNEL DE COLOR</p>
+              <h3>Conocimiento, influencia y apertura</h3>
+            </div>
+          </div>
+          <div id="colorFunnel"></div>
+        </article>
+      </div>
+
+      <div class="chart-grid chart-grid--3">
+        <article class="card chart-card">
+          <div class="card__header"><div><h3>Muestra por estado</h3><p>Distribución de entrevistas.</p></div></div>
+          <div id="chartState"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card__header"><div><h3>Decisión ante otro color</h3><p>Disposición declarada a llevarlo.</p></div></div>
+          <div id="chartDecision"></div>
+        </article>
+        <article class="card chart-card">
+          <div class="card__header"><div><h3>Color elegido habitualmente</h3><p>Preferencia principal declarada.</p></div></div>
+          <div id="chartPreferredOverview"></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="perfil" class="section">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow eyebrow--dark">QUIÉN COMPRA</p>
+          <h2>Perfil y hábitos del comprador</h2>
+        </div>
+        <p>Caracterización demográfica y criterios que definen la compra.</p>
+      </div>
+      <div class="chart-grid chart-grid--2">
+        <article class="card chart-card"><div class="card__header"><div><h3>Responsable habitual de compra</h3><p>Quién decide la compra en el hogar.</p></div></div><div id="chartBuyer"></div></article>
+        <article class="card chart-card"><div class="card__header"><div><h3>Sexo</h3><p>Composición de la muestra filtrada.</p></div></div><div id="chartGender"></div></article>
+        <article class="card chart-card"><div class="card__header"><div><h3>Distribución por edad</h3><p>Rangos de edad de los entrevistados.</p></div></div><div id="chartAge"></div></article>
+        <article class="card chart-card"><div class="card__header"><div><h3>Frecuencia de compra</h3><p>Periodicidad con la que compra pollo fresco.</p></div></div><div id="chartFrequency"></div></article>
+      </div>
+      <article class="card chart-card chart-card--wide">
+        <div class="card__header"><div><h3>Atributos buscados al elegir pollo</h3><p>Principal criterio declarado en la decisión de compra.</p></div></div>
+        <div id="chartAttribute"></div>
+      </article>
+    </section>
+
+    <section id="color" class="section">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow eyebrow--dark">ROL DEL COLOR</p>
+          <h2>Conocimiento y comportamiento</h2>
+        </div>
+        <p>Cómo se interpreta el color y cuánto modifica la elección.</p>
+      </div>
+
+      <div class="chart-grid chart-grid--2">
+        <article class="card chart-card"><div class="card__header"><div><h3>Conocimiento de diversidad de tonos</h3><p>Reconocimiento de que el pollo puede presentarse en diferentes colores.</p></div></div><div id="chartAwareness"></div></article>
+        <article class="card chart-card"><div class="card__header"><div><h3>Nivel de influencia del color</h3><p>Intensidad declarada al momento de elegir.</p></div></div><div id="chartInfluence"></div></article>
+        <article class="card chart-card"><div class="card__header"><div><h3>Tonos conocidos</h3><p>Respuesta múltiple entre quienes conocen la variedad de colores.</p></div></div><div id="chartKnownColors"></div></article>
+        <article class="card chart-card"><div class="card__header"><div><h3>Causas atribuidas a la variación</h3><p>Codificación temática de las explicaciones declaradas.</p></div></div><div id="chartCauses"></div></article>
+        <article class="card chart-card"><div class="card__header"><div><h3>Color escogido habitualmente</h3><p>Elección declarada del consumidor.</p></div></div><div id="chartPreferred"></div></article>
+        <article class="card chart-card"><div class="card__header"><div><h3>Apertura según color habitual</h3><p>Porcentaje que aceptaría un color diferente dentro de cada preferencia.</p></div></div><div id="chartOpennessByColor"></div></article>
+      </div>
+
+      <article class="card chart-card chart-card--wide">
+        <div class="card__header"><div><h3>Preferencia de color por edad</h3><p>Composición porcentual dentro de cada rango etario.</p></div></div>
+        <div id="chartColorByAge"></div>
+      </article>
+    </section>
+
+    <section id="percepciones" class="section">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow eyebrow--dark">RESPUESTAS ABIERTAS</p>
+          <h2>Percepción de las tonalidades</h2>
+        </div>
+        <p>Las respuestas fueron codificadas automáticamente por sentimiento y tema para facilitar su lectura.</p>
+      </div>
+
+      <article class="card comparison-card">
+        <div class="card__header">
+          <div>
+            <p class="eyebrow eyebrow--dark">COMPARATIVO</p>
+            <h3>Cómo cambia la percepción según tonalidad</h3>
+          </div>
+          <span class="method-badge">Codificación por palabras clave</span>
+        </div>
+        <div id="perceptionCompare"></div>
+      </article>
+
+      <div class="perception-grid">
+        <article class="card perception-panel">
+          <div class="panel-heading panel-heading--cool">
+            <div><span class="tone-dot tone-dot--pale"></span><h3>Pollo blanco o rosa</h3></div>
+            <p>Lectura de las asociaciones espontáneas.</p>
+          </div>
+          <div class="chart-grid chart-grid--2 chart-grid--nested">
+            <div><h4>Sentimiento general</h4><div id="chartWPSentiment"></div></div>
+            <div><h4>Temas más mencionados</h4><div id="chartWPThemes"></div></div>
+          </div>
+          <div class="verbatims">
+            <h4>Respuestas más repetidas</h4>
+            <div id="wpVerbatims"></div>
+          </div>
+        </article>
+
+        <article class="card perception-panel">
+          <div class="panel-heading panel-heading--warm">
+            <div><span class="tone-dot tone-dot--warm"></span><h3>Pollo amarillo o naranja</h3></div>
+            <p>Lectura de las asociaciones espontáneas.</p>
+          </div>
+          <div class="chart-grid chart-grid--2 chart-grid--nested">
+            <div><h4>Sentimiento general</h4><div id="chartYOSentiment"></div></div>
+            <div><h4>Temas más mencionados</h4><div id="chartYOThemes"></div></div>
+          </div>
+          <div class="verbatims">
+            <h4>Respuestas más repetidas</h4>
+            <div id="yoVerbatims"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="tiendas" class="section">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow eyebrow--dark">LECTURA TERRITORIAL</p>
+          <h2>Estados y tiendas</h2>
+        </div>
+        <p>Comparación descriptiva de los principales indicadores de color.</p>
+      </div>
+
+      <div class="state-cards" id="stateSummary"></div>
+
+      <article class="card chart-card chart-card--wide">
+        <div class="card__header"><div><h3>Preferencia de color por estado</h3><p>Composición porcentual dentro de cada estado.</p></div></div>
+        <div id="chartColorByState"></div>
+      </article>
+
+      <article class="card table-card">
+        <div class="card__header">
+          <div><h3>Scorecard por tienda</h3><p>Indicadores recalculados con los filtros activos.</p></div>
+          <span class="table-note">Las tasas con muestras pequeñas deben leerse de forma direccional.</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tienda</th>
+                <th>Estado</th>
+                <th>n</th>
+                <th>Conoce tonos</th>
+                <th>Muy influido</th>
+                <th>Aceptaría otro color</th>
+                <th>Color principal</th>
+                <th>Atributo principal</th>
+                <th>Edad media</th>
+              </tr>
+            </thead>
+            <tbody id="storeTableBody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="metodologia" class="section">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow eyebrow--dark">TRAZABILIDAD</p>
+          <h2>Metodología y alcance</h2>
+        </div>
+      </div>
+      <div class="method-grid">
+        <article class="card">
+          <h3>Base analizada</h3>
+          <ul id="methodBase"></ul>
+        </article>
+        <article class="card">
+          <h3>Cómo leer el dashboard</h3>
+          <ul>
+            <li>Los porcentajes corresponden a la muestra filtrada y no incluyen ponderación.</li>
+            <li>Los tonos conocidos y los temas de percepción son respuestas múltiples; por eso pueden sumar más de 100%.</li>
+            <li>Las respuestas abiertas se agrupan mediante reglas de palabras clave. La codificación es orientativa y puede revisarse manualmente.</li>
+            <li>Los resultados describen a las personas entrevistadas en las tiendas relevadas; no representan necesariamente a toda la población.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Preguntas cubiertas</h3>
+          <ol class="question-list">
+            <li>Responsable habitual de compra.</li>
+            <li>Edad y sexo.</li>
+            <li>Frecuencia de compra.</li>
+            <li>Atributos buscados.</li>
+            <li>Conocimiento de tonalidades.</li>
+            <li>Tonos conocidos.</li>
+            <li>Causas atribuidas a la variación.</li>
+            <li>Influencia del color.</li>
+            <li>Color escogido.</li>
+            <li>Percepción blanco/rosa.</li>
+            <li>Percepción amarillo/naranja.</li>
+            <li>Apertura a comprar otro color.</li>
+          </ol>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Pilgrim’s Consumer Insights · Dashboard estático listo para Netlify</p>
+    <p>Fuente: encuesta Aceptación MP Costco</p>
+  </footer>
+
+  <script src="assets/data.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
