@@ -27,6 +27,12 @@
     "Otros": "#7557c7",
     "Sin preferencia / no definido": "#8d9aaa"
   };
+  const stateColors = {
+    "CDMX": "#0d6fb8",
+    "Jalisco": "#2f8f63",
+    "Nuevo León": "#e7a92f",
+    "Baja California": "#d22630"
+  };
 
   const stateFilter = $("stateFilter");
   const storeFilter = $("storeFilter");
@@ -105,18 +111,12 @@
   }
 
   function setHero() {
-    $("heroMeta").innerHTML = `
-      <div class="hero-stat"><strong>${number(meta.sample)}</strong><span>encuestas</span></div>
-      <div class="hero-stat"><strong>${number(meta.stores)}</strong><span>tiendas</span></div>
-      <div class="hero-stat"><strong>${number(meta.states)}</strong><span>estados</span></div>
-      <div class="hero-stat"><strong>${formatDate(meta.fieldworkStart)} – ${formatDate(meta.fieldworkEnd)}</strong><span>trabajo de campo</span></div>
-    `;
-    $("methodBase").innerHTML = `
-      <li><strong>${number(meta.sample)}</strong> encuestas presenciales.</li>
-      <li><strong>${number(meta.stores)}</strong> tiendas Costco en <strong>${number(meta.states)}</strong> estados.</li>
-      <li>Trabajo de campo del <strong>${formatDate(meta.fieldworkStart)}</strong> al <strong>${formatDate(meta.fieldworkEnd)}</strong>.</li>
-      <li>Fuente procesada: <strong>${escapeHtml(meta.source)}</strong>.</li>
-    `;
+    $("heroMeta").innerHTML =       '<div class="hero-stat"><strong>' + number(meta.sample) + '</strong><span>encuestas</span></div>' +
+      '<div class="hero-stat"><strong>' + number(meta.stores) + '</strong><span>tiendas</span></div>' +
+      '<div class="hero-stat"><strong>' + number(meta.states) + '</strong><span>estados</span></div>';
+    $("methodBase").innerHTML =       '<li><strong>' + number(meta.sample) + '</strong> encuestas presenciales.</li>' +
+      '<li><strong>' + number(meta.stores) + '</strong> tiendas Costco en <strong>' + number(meta.states) + '</strong> estados.</li>' +
+      '<li>Fuente procesada: <strong>' + escapeHtml(meta.source) + '</strong>.</li>';
   }
 
   function populateFilters() {
@@ -519,6 +519,213 @@
     `).join("");
   }
 
+  
+  function abbreviateStore(store) {
+    return String(store || "").replace(/^Costcos+/i, "").trim();
+  }
+
+  function aggregateGeo(records) {
+    const groups = new Map();
+    records.forEach(record => {
+      if (!Number.isFinite(record.lat) || !Number.isFinite(record.lon)) return;
+      const key = record.state + "__" + record.store;
+      if (!groups.has(key)) {
+        groups.set(key, { store: record.store, state: record.state, latSum: 0, lonSum: 0, n: 0, records: [] });
+      }
+      const item = groups.get(key);
+      item.latSum += Number(record.lat);
+      item.lonSum += Number(record.lon);
+      item.n += 1;
+      item.records.push(record);
+    });
+
+    return [...groups.values()].map(item => {
+      const openness = item.records.filter(d => d.switchDecision === "Sí").length;
+      const awareness = item.records.filter(d => d.knowsColors === "Sí").length;
+      const topColor = topCategory(item.records, "preferredColor").label;
+      return {
+        store: item.store,
+        shortStore: abbreviateStore(item.store),
+        state: item.state,
+        lat: item.latSum / item.n,
+        lon: item.lonSum / item.n,
+        n: item.n,
+        openness,
+        awareness,
+        opennessRate: item.n ? openness / item.n : 0,
+        awarenessRate: item.n ? awareness / item.n : 0,
+        topColor
+      };
+    }).sort((a, b) => b.n - a.n || a.store.localeCompare(b.store, "es"));
+  }
+
+  function getGeoBounds(points) {
+    const items = points.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon));
+    if (!items.length) return null;
+    let minLat = Math.min(...items.map(point => point.lat));
+    let maxLat = Math.max(...items.map(point => point.lat));
+    let minLon = Math.min(...items.map(point => point.lon));
+    let maxLon = Math.max(...items.map(point => point.lon));
+    const latSpan = Math.max(maxLat - minLat, 0.01);
+    const lonSpan = Math.max(maxLon - minLon, 0.01);
+    const latPad = Math.max(latSpan * 0.18, 0.6);
+    const lonPad = Math.max(lonSpan * 0.18, 0.8);
+    return {
+      minLat: minLat - latPad,
+      maxLat: maxLat + latPad,
+      minLon: minLon - lonPad,
+      maxLon: maxLon + lonPad
+    };
+  }
+
+  function geoProject(lat, lon, bounds, width, height, padding = 44) {
+    const usableWidth = width - padding * 2;
+    const usableHeight = height - padding * 2;
+    const x = padding + ((lon - bounds.minLon) / Math.max(bounds.maxLon - bounds.minLon, 0.0001)) * usableWidth;
+    const y = height - padding - ((lat - bounds.minLat) / Math.max(bounds.maxLat - bounds.minLat, 0.0001)) * usableHeight;
+    return { x, y };
+  }
+
+  function geoTicks(min, max, steps) {
+    return Array.from({ length: steps + 1 }, (_, index) => min + ((max - min) * index / steps));
+  }
+
+  function stateCenters(points) {
+    return unique(points.map(point => point.state)).map(state => {
+      const subset = points.filter(point => point.state === state);
+      return {
+        state,
+        lat: average(subset.map(point => point.lat)),
+        lon: average(subset.map(point => point.lon)),
+        n: subset.reduce((sum, point) => sum + point.n, 0)
+      };
+    });
+  }
+
+  function renderGeoPins(records) {
+    const target = $("geoPinMap");
+    if (!target) return;
+    const points = aggregateGeo(records);
+    if (!points.length) return empty(target);
+
+    const width = 860;
+    const height = 430;
+    const bounds = getGeoBounds(points);
+    const maxN = Math.max(...points.map(point => point.n));
+    const states = stateCenters(points);
+
+    const lonLines = geoTicks(bounds.minLon, bounds.maxLon, 4).map(value => {
+      const { x } = geoProject(bounds.minLat, value, bounds, width, height);
+      return '<line x1="' + x.toFixed(1) + '" y1="32" x2="' + x.toFixed(1) + '" y2="' + (height - 32) + '" />' +
+        '<text x="' + x.toFixed(1) + '" y="22" text-anchor="middle">' + value.toFixed(1) + '°</text>';
+    }).join("");
+
+    const latLines = geoTicks(bounds.minLat, bounds.maxLat, 3).map(value => {
+      const { y } = geoProject(value, bounds.minLon, bounds, width, height);
+      return '<line x1="32" y1="' + y.toFixed(1) + '" x2="' + (width - 32) + '" y2="' + y.toFixed(1) + '" />' +
+        '<text x="18" y="' + (y + 4).toFixed(1) + '" text-anchor="start">' + value.toFixed(1) + '°</text>';
+    }).join("");
+
+    const pins = points.map(point => {
+      const projected = geoProject(point.lat, point.lon, bounds, width, height);
+      const size = 10 + (point.n / Math.max(maxN, 1)) * 12;
+      const color = stateColors[point.state] || "#0d6fb8";
+      const label = escapeHtml(point.shortStore);
+      const title = escapeHtml(point.store + ' · ' + point.state + ' · ' + point.n + ' encuestas · ' + pct(point.openness, point.n) + ' aceptaría otro color');
+      return '<g transform="translate(' + projected.x.toFixed(1) + ' ' + projected.y.toFixed(1) + ')" class="geo-pin">' +
+        '<title>' + title + '</title>' +
+        '<path d="M0,-' + (size + 7).toFixed(1) + ' C' + (size * 0.78).toFixed(1) + ',-' + (size + 7).toFixed(1) + ' ' + size.toFixed(1) + ',-' + (size * 0.2).toFixed(1) + ' 0,' + (size + 10).toFixed(1) + ' C-' + size.toFixed(1) + ',-' + (size * 0.2).toFixed(1) + ' -' + (size * 0.78).toFixed(1) + ',-' + (size + 7).toFixed(1) + ' 0,-' + (size + 7).toFixed(1) + ' Z" fill="' + color + '" stroke="#ffffff" stroke-width="2" opacity="0.92"></path>' +
+        '<circle cx="0" cy="-' + (size * 0.55).toFixed(1) + '" r="' + (size * 0.42).toFixed(1) + '" fill="#ffffff" opacity="0.95"></circle>' +
+      '</g>';
+    }).join("");
+
+    const labels = states.map(state => {
+      const projected = geoProject(state.lat, state.lon, bounds, width, height);
+      return '<g class="geo-state-label"><rect x="' + (projected.x - 54).toFixed(1) + '" y="' + (projected.y - 16).toFixed(1) + '" width="108" height="28" rx="14"></rect>' +
+        '<text x="' + projected.x.toFixed(1) + '" y="' + (projected.y + 4).toFixed(1) + '" text-anchor="middle">' + escapeHtml(state.state) + '</text></g>';
+    }).join("");
+
+    const legend = unique(points.map(point => point.state)).map(state => {
+      const total = points.filter(point => point.state === state).reduce((sum, point) => sum + point.n, 0);
+      return '<div class="geo-legend-item"><span class="geo-swatch" style="background:' + (stateColors[state] || '#0d6fb8') + '"></span><span>' + escapeHtml(state) + '</span><strong>' + total + '</strong></div>';
+    }).join('');
+
+    const storeCards = points.slice(0, 8).map(point =>
+      '<div class="geo-store-item"><strong>' + escapeHtml(point.shortStore) + '</strong><span>' + escapeHtml(point.state) + '</span><small>' + number(point.n) + ' encuestas · ' + pct(point.openness, point.n) + ' apertura</small></div>'
+    ).join('');
+
+    target.innerHTML = '<div class="geo-map-wrap">' +
+      '<svg class="geo-map" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Mapa georreferenciado de tiendas con pines por tienda">' +
+        '<rect x="0" y="0" width="' + width + '" height="' + height + '" rx="20" fill="#f8fbfd"></rect>' +
+        '<rect x="16" y="16" width="' + (width - 32) + '" height="' + (height - 32) + '" rx="18" fill="#ffffff" stroke="#dbe4ec"></rect>' +
+        '<g class="geo-grid-lines">' + lonLines + latLines + '</g>' +
+        '<g class="geo-state-layer">' + labels + '</g>' +
+        '<g class="geo-pin-layer">' + pins + '</g>' +
+      '</svg>' +
+      '<div class="geo-note">Cada pin representa una tienda; el tamaño del pin crece con el número de entrevistas incluidas por los filtros activos.</div>' +
+      '<div class="geo-legend">' + legend + '</div>' +
+      '<div class="geo-store-list">' + storeCards + '</div>' +
+    '</div>';
+  }
+
+  function renderGeoHeat(records) {
+    const target = $("geoHeatMap");
+    if (!target) return;
+    const points = aggregateGeo(records);
+    if (!points.length) return empty(target);
+
+    const width = 860;
+    const height = 430;
+    const bounds = getGeoBounds(points);
+    const maxN = Math.max(...points.map(point => point.n));
+    const states = stateCenters(points);
+
+    const lonLines = geoTicks(bounds.minLon, bounds.maxLon, 4).map(value => {
+      const { x } = geoProject(bounds.minLat, value, bounds, width, height);
+      return '<line x1="' + x.toFixed(1) + '" y1="32" x2="' + x.toFixed(1) + '" y2="' + (height - 32) + '" />';
+    }).join("");
+
+    const latLines = geoTicks(bounds.minLat, bounds.maxLat, 3).map(value => {
+      const { y } = geoProject(value, bounds.minLon, bounds, width, height);
+      return '<line x1="32" y1="' + y.toFixed(1) + '" x2="' + (width - 32) + '" y2="' + y.toFixed(1) + '" />';
+    }).join("");
+
+    const heat = points.map(point => {
+      const projected = geoProject(point.lat, point.lon, bounds, width, height);
+      const scale = point.n / Math.max(maxN, 1);
+      const outer = 34 + scale * 36;
+      const inner = 18 + scale * 20;
+      return '<g>' +
+        '<circle cx="' + projected.x.toFixed(1) + '" cy="' + projected.y.toFixed(1) + '" r="' + outer.toFixed(1) + '" fill="rgba(231,169,47,0.35)"></circle>' +
+        '<circle cx="' + projected.x.toFixed(1) + '" cy="' + projected.y.toFixed(1) + '" r="' + inner.toFixed(1) + '" fill="rgba(210,38,48,0.48)"></circle>' +
+      '</g>';
+    }).join("");
+
+    const centers = points.map(point => {
+      const projected = geoProject(point.lat, point.lon, bounds, width, height);
+      return '<g class="geo-center-dot"><title>' + escapeHtml(point.store + ' · ' + point.n + ' encuestas') + '</title><circle cx="' + projected.x.toFixed(1) + '" cy="' + projected.y.toFixed(1) + '" r="4.5" fill="#0f172a" opacity="0.75"></circle></g>';
+    }).join("");
+
+    const labels = states.map(state => {
+      const projected = geoProject(state.lat, state.lon, bounds, width, height);
+      return '<text class="geo-state-text" x="' + projected.x.toFixed(1) + '" y="' + (projected.y - 18).toFixed(1) + '" text-anchor="middle">' + escapeHtml(state.state) + '</text>';
+    }).join("");
+
+    target.innerHTML = '<div class="geo-map-wrap">' +
+      '<svg class="geo-map" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Mapa de calor de entrevistas por tienda">' +
+        '<defs><filter id="heatBlur"><feGaussianBlur stdDeviation="18"></feGaussianBlur></filter></defs>' +
+        '<rect x="0" y="0" width="' + width + '" height="' + height + '" rx="20" fill="#f8fbfd"></rect>' +
+        '<rect x="16" y="16" width="' + (width - 32) + '" height="' + (height - 32) + '" rx="18" fill="#ffffff" stroke="#dbe4ec"></rect>' +
+        '<g class="geo-grid-lines">' + lonLines + latLines + '</g>' +
+        '<g filter="url(#heatBlur)" class="geo-heat-layer">' + heat + '</g>' +
+        '<g>' + centers + '</g>' +
+        '<g>' + labels + '</g>' +
+      '</svg>' +
+      '<div class="geo-note">La intensidad del mapa refleja la concentración de encuestas usando las coordenadas de latitud y longitud capturadas en la base.</div>' +
+      '<div class="heat-legend"><span>Baja concentración</span><div class="heat-legend__bar"></div><span>Alta concentración</span></div>' +
+    '</div>';
+  }
+
   function renderAll() {
     const records = getFilteredRecords();
     renderActiveFilters(records);
@@ -575,6 +782,8 @@
     renderVerbatims("yoVerbatims", records, "yellowOrangeRaw");
 
     renderStateSummary(records);
+    renderGeoPins(records);
+    renderGeoHeat(records);
     renderStackedRows("chartColorByState", records, d => d.state, d => mainColor(d.preferredColor), {
       categories: ["Amarillo", "Blanco", "Rosa", "Naranja", "Otros"],
       colorMap: colorColors

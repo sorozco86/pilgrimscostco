@@ -28,3 +28,9 @@ No requiere servidor, base de datos, proceso de build ni dependencias externas.
 
 ## Metodología
 Las respuestas abiertas fueron codificadas mediante reglas de palabras clave para generar temas y sentimiento. La lectura es descriptiva y direccional.
+
+
+## Novedades
+- Se eliminó la referencia visual a fechas de levantamiento en el dashboard.
+- Se agregó mapa georreferenciado con pines por tienda.
+- Se agregó mapa de calor basado en latitud y longitud.
